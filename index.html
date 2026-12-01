@@ -305,16 +305,12 @@
         <input type="text" id="inputId" placeholder="ID (otomatis jika kosong)" />
         <input type="text" id="inputNama" placeholder="Nama Pelanggan *" required />
         <input type="text" id="inputIp" placeholder="IP / User PPPoE" />
-        <input type="text" id="inputPaket" placeholder="Paket (mis. Home Basic 15 Mbps)" />
-        <input type="number" id="inputNominal" placeholder="Nominal (Rp) *" required />
-        <input type="text" id="inputJatuhTempo" placeholder="Jatuh Tempo (mis. 20 Nov 2026)" />
-        <select id="inputBulan">
-          <option value="November" selected>November</option>
-          <option value="Desember">Desember</option>
-          <option value="Januari">Januari</option>
-        </select>
-        <input type="number" id="inputTahun" value="2026" placeholder="Tahun" />
-        <select id="inputStatus">
+        <select id="inputPaket" aria-label="Pilih Paket"></select>
+        <input type="number" id="inputNominal" placeholder="Nominal (Rp) *" min="0" step="1000" required />
+        <input type="text" id="inputJatuhTempo" placeholder="Jatuh Tempo (mis. 20 Des 2026)" />
+        <select id="inputBulan" aria-label="Bulan Tagihan"></select>
+        <input type="number" id="inputTahun" placeholder="Tahun" min="2024" max="2035" />
+        <select id="inputStatus" aria-label="Status Tagihan">
           <option value="Belum Lunas" selected>Belum Lunas</option>
           <option value="Lunas">Lunas</option>
           <option value="Isolir">Isolir</option>
@@ -325,20 +321,10 @@
 
     <div class="panel">
       <div class="controls">
-        <select id="filterBulan">
-          <option value="ALL">Semua Bulan</option>
-          <option value="November" selected>November</option>
-          <option value="Desember">Desember</option>
-          <option value="Januari">Januari</option>
-        </select>
+        <select id="filterBulan" aria-label="Filter Bulan"></select>
+        <select id="filterTahun" aria-label="Filter Tahun"></select>
 
-        <select id="filterTahun">
-          <option value="ALL">Semua Tahun</option>
-          <option value="2026" selected>2026</option>
-          <option value="2027">2027</option>
-        </select>
-
-        <select id="filterStatus">
+        <select id="filterStatus" aria-label="Filter Status">
           <option value="ALL">Semua Status</option>
           <option value="Lunas">Lunas</option>
           <option value="Belum Lunas">Belum Lunas</option>
@@ -374,8 +360,31 @@
   </div>
 
   <script>
-    const WEB_APP_URL = https://script.google.com/macros/s/AKfycbwNf8aQttSpgt9rOoFBpKzefqlg5mmvHpL8RoEjPHVvDOkTy_errz77Ngo1WVyG78_O/exec;
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwNf8aQttSpgt9rOoFBpKzefqlg5mmvHpL8RoEjPHVvDOkTy_errz77Ngo1WVyG78_O/exec";
     const AUTO_SYNC_MS = 20000; // Cek perubahan dari Google Sheets setiap 20 detik
+
+    const MONTHS = [
+      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+      "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ];
+
+    const MONTH_SHORT = [
+      "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+      "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    ];
+
+    const PACKAGES = [
+      { name: "Home Basic 10 Mbps", price: 100000 },
+      { name: "Home Plus 15 Mbps", price: 125000 },
+      { name: "Home Pro 20 Mbps", price: 150000 },
+      { name: "Home Max 30 Mbps", price: 200000 },
+      { name: "Dedicated 50 Mbps", price: 350000 }
+    ];
+
+    const now = new Date();
+    const currentMonthIndex = now.getMonth();
+    const currentMonthName = MONTHS[currentMonthIndex];
+    const currentYearStr = String(now.getFullYear());
 
     let state = {
       rows: [],
@@ -385,6 +394,8 @@
     };
 
     document.addEventListener("DOMContentLoaded", () => {
+      initPeriodAndPackageControls();
+
       document.getElementById("btnRefresh").addEventListener("click", () => {
         fetchDataFromSheets({ silent: false });
       });
@@ -415,6 +426,62 @@
         }
       }, AUTO_SYNC_MS);
     });
+
+    function initPeriodAndPackageControls() {
+      const inputBulan = document.getElementById("inputBulan");
+      const filterBulan = document.getElementById("filterBulan");
+      const filterTahun = document.getElementById("filterTahun");
+      const inputTahun = document.getElementById("inputTahun");
+      const inputJatuhTempo = document.getElementById("inputJatuhTempo");
+      const inputPaket = document.getElementById("inputPaket");
+      const inputNominal = document.getElementById("inputNominal");
+
+      inputBulan.innerHTML = MONTHS.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+      inputBulan.value = currentMonthName;
+
+      filterBulan.innerHTML =
+        `<option value="ALL">Semua Bulan</option>` +
+        MONTHS.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+      filterBulan.value = currentMonthName;
+
+      const baseYear = now.getFullYear();
+      const years = [String(baseYear - 1), String(baseYear), String(baseYear + 1)];
+      filterTahun.innerHTML =
+        `<option value="ALL">Semua Tahun</option>` +
+        years.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join("");
+      filterTahun.value = currentYearStr;
+
+      inputTahun.value = currentYearStr;
+      inputJatuhTempo.value = `20 ${MONTH_SHORT[currentMonthIndex]} ${currentYearStr}`;
+
+      inputPaket.innerHTML =
+        PACKAGES.map(
+          (p, idx) =>
+            `<option value="${esc(p.name)}" data-price="${p.price}" ${idx === 0 ? "selected" : ""}>${esc(p.name)} (${formatRp(p.price)})</option>`
+        ).join("") +
+        `<option value="Custom">Paket Lainnya (Input Manual)</option>`;
+
+      inputNominal.value = PACKAGES[0].price;
+
+      inputPaket.addEventListener("change", () => {
+        const opt = inputPaket.options[inputPaket.selectedIndex];
+        const price = opt ? Number(opt.getAttribute("data-price")) : 0;
+        if (price > 0) {
+          inputNominal.value = price;
+        } else {
+          inputNominal.value = "";
+          inputNominal.focus();
+        }
+      });
+
+      inputBulan.addEventListener("change", () => {
+        const idx = MONTHS.indexOf(inputBulan.value);
+        const yr = inputTahun.value.trim() || currentYearStr;
+        if (idx >= 0) {
+          inputJatuhTempo.value = `20 ${MONTH_SHORT[idx]} ${yr}`;
+        }
+      });
+    }
 
     async function fetchDataFromSheets({ silent = false } = {}) {
       if (!WEB_APP_URL || WEB_APP_URL.includes("MASUKKAN_URL")) {
@@ -491,7 +558,6 @@
         }
 
         state.busy = false;
-        // Panggil ulang GET agar data tabel terbaru tampil di perangkat ini & siap dipakai perangkat lain
         await fetchDataFromSheets({ silent: false });
       } catch (err) {
         state.busy = false;
@@ -511,7 +577,7 @@
       const nominalVal = Number(document.getElementById("inputNominal").value) || 0;
       const jatuhTempoVal = document.getElementById("inputJatuhTempo").value.trim();
       const bulanVal = document.getElementById("inputBulan").value;
-      const tahunVal = String(document.getElementById("inputTahun").value || "2026").trim();
+      const tahunVal = String(document.getElementById("inputTahun").value || currentYearStr).trim();
       const statusVal = normalizeStatus(document.getElementById("inputStatus").value);
 
       state.busy = true;
@@ -542,7 +608,14 @@
         }
 
         e.target.reset();
+        document.getElementById("inputBulan").value = bulanVal;
         document.getElementById("inputTahun").value = tahunVal;
+        const mIdx = MONTHS.indexOf(bulanVal);
+        document.getElementById("inputJatuhTempo").value =
+          `20 ${MONTH_SHORT[mIdx >= 0 ? mIdx : currentMonthIndex]} ${tahunVal}`;
+        document.getElementById("inputPaket").selectedIndex = 0;
+        document.getElementById("inputNominal").value = PACKAGES[0].price;
+
         state.busy = false;
         await fetchDataFromSheets({ silent: false });
       } catch (err) {
@@ -670,8 +743,8 @@
 
     function updateLastSyncLabel() {
       const el = document.getElementById("lastSyncTime");
-      const now = new Date();
-      el.textContent = `Update terakhir: ${now.toLocaleTimeString("id-ID")}`;
+      const nowTime = new Date();
+      el.textContent = `Update terakhir: ${nowTime.toLocaleTimeString("id-ID")}`;
     }
 
     function esc(s) {
